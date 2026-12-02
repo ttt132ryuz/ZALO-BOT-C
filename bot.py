@@ -26,16 +26,18 @@ if not OPENAI_API_KEY:
 bot = Bot(token=ZALO_TOKEN)
 ai_client = OpenAI(api_key=OPENAI_API_KEY)
 
-# Danh sách model ChatGPT: ưu tiên nhanh/nhẹ cho câu thường, nâng cấp model mạnh hơn cho tác vụ khó hoặc có ảnh
-MODEL_FAST = os.environ.get("OPENAI_MODEL_FAST", "gpt-4o-mini").strip()
+# Ưu tiên tốc độ phản hồi nhanh và tự chuyển model cho tác vụ khó
+MODEL_LIGHT_DEFAULT = os.environ.get("OPENAI_MODEL_LIGHT_DEFAULT", "gpt-4o-mini").strip()
 MODELS_LIGHT = [
     m.strip()
-    for m in os.environ.get("OPENAI_MODELS_LIGHT", f"{MODEL_FAST},gpt-4o").split(",")
+    for m in os.environ.get("OPENAI_MODELS_LIGHT", f"{MODEL_LIGHT_DEFAULT},gpt-4.1-mini").split(",")
     if m.strip()
 ]
 MODELS_HARD = [
     m.strip()
-    for m in os.environ.get("OPENAI_MODELS_HARD", f"gpt-4o,{MODEL_FAST}").split(",")
+    for m in os.environ.get(
+        "OPENAI_MODELS_HARD", f"gpt-4.1-mini,{MODEL_LIGHT_DEFAULT},gpt-4.1"
+    ).split(",")
     if m.strip()
 ]
 
@@ -48,8 +50,7 @@ BOT_NAME = os.environ.get("BOT_NAME", "Thouser").strip()
 SYSTEM_INSTRUCTION = (
     f"Tên của bạn là {BOT_NAME}. Bạn giao tiếp tự nhiên, thoải mái, lanh lợi và hơi tấu hài trên Zalo. "
     "QUY TẮC BẮT BUỘC:\n"
-    "1. Tuyệt đối KHÔNG bao giờ nhắc đến tên 'ChatGPT', 'GPT', 'OpenAI' hay 'Gemini' "
-    "hoặc tự nhận mình là các tên đó trong bất kỳ câu trả lời nào.\n"
+    "1. Tuyệt đối KHÔNG nhắc đến tên 'ChatGPT', 'OpenAI', 'GPT' hay tự nhận mình là AI/mô hình nào trong bất kỳ câu trả lời nào.\n"
     "2. Trả lời trực tiếp vào trọng tâm, KHÔNG dài dòng, lan man hay mở đầu rườm rà.\n"
     "3. Câu hỏi đơn giản trả lời ngắn gọn, súc tích; nhiệm vụ khó giải quyết rõ ràng, đủ ý nhưng gọn.\n"
     "4. Quan sát và học cách nói chuyện, cách xưng hô, sắc thái vui vẻ của các thành viên trong nhóm "
@@ -67,7 +68,7 @@ def sanitize_reply(text: str) -> str:
     if not text:
         return text
     cleaned = re.sub(
-        r"\b(?:chat\s*gpt|gpt-?\d+(?:\.\d+)?(?:-turbo|-mini|-o)?|openai|gemini(?:\s*[-_ ]?\d+(?:\.\d+)?(?:\s*(?:pro|flash|lite|ultra|nano))*)?)\b",
+        r"\b(?:chat\s*gpt|chatgpt|gpt[-\s]?\d+(?:\.\d+)?(?:\s*(?:mini|nano|turbo|o\d+))?|openai)\b",
         BOT_NAME,
         text,
         flags=re.IGNORECASE,
@@ -327,8 +328,7 @@ def extract_images_from_update(update: Update) -> list[tuple[bytes, str]]:
 
 def build_messages(state: dict, new_user_text: str, images: list[tuple[bytes, str]] | None = None):
     messages = [{"role": "system", "content": SYSTEM_INSTRUCTION}]
-    history = state.get("history", [])
-    for item in history:
+    for item in state.get("history", []):
         messages.append({"role": item["role"], "content": item["text"]})
 
     if images:
@@ -369,13 +369,10 @@ def generate_ai_reply_auto(
             response = ai_client.chat.completions.create(
                 model=model_name,
                 messages=messages,
-                timeout=30,
+                timeout=35,
             )
-            raw_text = ""
-            if response and getattr(response, "choices", None):
-                msg_obj = getattr(response.choices[0], "message", None)
-                raw_text = (getattr(msg_obj, "content", None) or "").strip()
-
+            choice = response.choices[0] if getattr(response, "choices", None) else None
+            raw_text = (getattr(getattr(choice, "message", None), "content", None) or "").strip()
             reply_text = sanitize_reply(raw_text)
             if reply_text:
                 history = state["history"]
