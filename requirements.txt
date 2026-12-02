@@ -2,5 +2,5 @@ flask
 gunicorn
 requests
 python-zalo-bot
-openai
+google-genai
 Pillow
