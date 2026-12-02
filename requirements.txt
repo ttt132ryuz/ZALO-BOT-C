@@ -1,5 +1,4 @@
-flask
-requests
-openai
-zalo-bot
-gunicorn
+.env
+.venv/
+__pycache__/
+*.pyc
