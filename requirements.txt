@@ -1,0 +1,5 @@
+flask
+requests
+openai
+zalo-bot
+gunicorn
